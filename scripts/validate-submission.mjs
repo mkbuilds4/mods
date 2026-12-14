@@ -6,9 +6,7 @@
 //
 // Reads the submitted list as data only; it never runs the submitted mod's code.
 import { writeFileSync } from "node:fs";
-import {
-  ENTRY_KEYS, ID_PATTERN, MAX_DESCRIPTION, REQUIRED_KEYS, github, readJSON, resolveEntry,
-} from "./lib.mjs";
+import { checkEntries, github, readJSON, resolveEntry } from "./lib.mjs";
 
 const [basePath, headPath, reportPath, prAuthor = "", ...changedFiles] = process.argv.slice(2);
 const errors = [];
@@ -39,49 +37,14 @@ try {
   errors.push(`\`community-mods.json\` is not valid JSON: ${error.message}`);
   report();
 }
-if (!Array.isArray(head)) {
-  errors.push("`community-mods.json` must be a JSON array.");
-  report();
-}
+// Shape of every entry, and uniqueness across the whole list.
+errors.push(...checkEntries(head));
+if (!Array.isArray(head)) report();
 
 const otherFiles = changedFiles.filter((f) => f !== "community-mods.json");
 if (otherFiles.length) {
   warnings.push(`This PR also changes ${otherFiles.map((f) => `\`${f}\``).join(", ")}. Submissions should only add an entry to \`community-mods.json\`; a maintainer will look at the rest.`);
 }
-
-// Shape of every entry, and uniqueness across the whole list.
-const seenIDs = new Set();
-const seenSources = new Set();
-head.forEach((entry, index) => {
-  const where = `Entry ${index + 1}${entry?.id ? ` (\`${entry.id}\`)` : ""}`;
-  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-    errors.push(`${where} is not an object.`);
-    return;
-  }
-  for (const key of REQUIRED_KEYS) {
-    if (typeof entry[key] !== "string" || !entry[key].trim()) errors.push(`${where} is missing \`${key}\`.`);
-  }
-  for (const key of Object.keys(entry)) {
-    if (!ENTRY_KEYS.includes(key)) errors.push(`${where} has an unknown field \`${key}\`. Allowed: ${ENTRY_KEYS.join(", ")}.`);
-  }
-  if (entry.path !== undefined && (typeof entry.path !== "string" || entry.path.startsWith("/") || entry.path.includes(".."))) {
-    errors.push(`${where}: \`path\` must be a relative folder inside the repo.`);
-  }
-  if (typeof entry.id === "string") {
-    if (!ID_PATTERN.test(entry.id) || entry.id.length > 50) errors.push(`${where}: \`id\` must be lowercase words joined by hyphens (e.g. \`focus-timer\`), at most 50 characters.`);
-    if (seenIDs.has(entry.id)) errors.push(`${where}: the id \`${entry.id}\` is already taken.`);
-    seenIDs.add(entry.id);
-  }
-  if (typeof entry.repo === "string") {
-    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(entry.repo)) errors.push(`${where}: \`repo\` must look like \`owner/name\`.`);
-    const source = `${entry.repo.toLowerCase()}/${entry.path ?? ""}`;
-    if (seenSources.has(source)) errors.push(`${where}: this repo${entry.path ? " folder" : ""} is already listed.`);
-    seenSources.add(source);
-  }
-  if (typeof entry.description === "string" && entry.description.length > MAX_DESCRIPTION) {
-    errors.push(`${where}: \`description\` is ${entry.description.length} characters; keep it under ${MAX_DESCRIPTION}.`);
-  }
-});
 
 const baseByID = new Map(base.map((e) => [e.id, e]));
 const headIDs = new Set(head.map((e) => e?.id));

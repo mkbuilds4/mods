@@ -34,7 +34,7 @@ The directory is open to everyone, the way Obsidian's plugin directory is: your 
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | **Generated**; don't edit it. The Claude Code marketplace built from the list, with each mod pinned to its latest GitHub release. |
 | [`community-mod-stats.json`](community-mod-stats.json) | Generated: stars and latest release for each mod. |
 
-[`build.yml`](.github/workflows/build.yml) regenerates the marketplace when the list changes and every night, so new releases reach users without a PR. [`validate.yml`](.github/workflows/validate.yml) checks submissions.
+[`build.yml`](.github/workflows/build.yml) regenerates the marketplace when the list changes and every night, so new releases reach users without a PR. If a mod stops resolving, it keeps its last good entry and the run fails so a maintainer hears about it. [`validate.yml`](.github/workflows/validate.yml) checks submissions, and [`ci.yml`](.github/workflows/ci.yml) tests code changes.
 
 ## License
 

@@ -3,7 +3,12 @@
 // released code ever ships, never a branch. Run by .github/workflows/build.yml; never edit
 // marketplace.json by hand.
 //
+// A mod that fails to resolve keeps its previous entry, but the script still exits 1 after
+// writing the files and lists the failures in the GitHub run summary, so the nightly run fails
+// loudly instead of quietly serving a stale entry.
+//
 //   GITHUB_TOKEN=… node scripts/build-marketplace.mjs
+import { appendFileSync } from "node:fs";
 import {
   MARKETPLACE_NAME, marketplaceEntry, readJSON, resolveEntry, writeJSON,
 } from "./lib.mjs";
@@ -19,7 +24,7 @@ const previousStats = readJSON(STATS, {});
 
 const plugins = [];
 const stats = {};
-let failures = 0;
+const failures = [];
 
 for (const entry of entries) {
   if (removed.has(entry.id)) continue;
@@ -33,14 +38,15 @@ for (const entry of entries) {
     };
     console.log(`ok   ${entry.id} ${resolved.manifest.version} @ ${resolved.tag}`);
   } catch (error) {
-    failures++;
     // A transient failure shouldn't drop a mod: keep what was published last time.
     const kept = previousByName.get(entry.id);
     if (kept) {
       plugins.push(kept);
       if (previousStats[entry.id]) stats[entry.id] = previousStats[entry.id];
     }
-    console.warn(`skip ${entry.id}: ${error.message}${kept ? " (kept previous entry)" : ""}`);
+    const message = `${entry.id}: ${error.message}${kept ? " (kept previous entry)" : " (not published)"}`;
+    failures.push(message);
+    console.warn(`skip ${message}`);
   }
 }
 
@@ -52,4 +58,11 @@ writeJSON(MARKETPLACE, {
   plugins,
 });
 writeJSON(STATS, stats);
-console.log(`${plugins.length} mods published, ${failures} problem(s).`);
+console.log(`${plugins.length} mods published, ${failures.length} problem(s).`);
+
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const lines = ["## Marketplace build", "", `${plugins.length} mods published, ${failures.length} failed to resolve.`];
+  if (failures.length) lines.push("", ...failures.map((f) => `- ${f}`));
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+}
+if (failures.length) process.exitCode = 1;

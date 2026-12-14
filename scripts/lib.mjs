@@ -43,13 +43,60 @@ export async function github(path, { raw = false } = {}) {
 const join = (...parts) => parts.filter(Boolean).join("/");
 
 /**
+ * Problems with the shape of community-mods.json: each entry's fields, and uniqueness of ids
+ * and sources across the list. Returns error messages; empty means the list is well-formed.
+ */
+export function checkEntries(list) {
+  if (!Array.isArray(list)) return ["`community-mods.json` must be a JSON array."];
+  const errors = [];
+  const seenIDs = new Set();
+  const seenSources = new Set();
+  list.forEach((entry, index) => {
+    const where = `Entry ${index + 1}${entry?.id ? ` (\`${entry.id}\`)` : ""}`;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      errors.push(`${where} is not an object.`);
+      return;
+    }
+    for (const key of REQUIRED_KEYS) {
+      if (typeof entry[key] !== "string" || !entry[key].trim()) errors.push(`${where} is missing \`${key}\`.`);
+    }
+    for (const key of Object.keys(entry)) {
+      if (!ENTRY_KEYS.includes(key)) errors.push(`${where} has an unknown field \`${key}\`. Allowed: ${ENTRY_KEYS.join(", ")}.`);
+    }
+    if (entry.path !== undefined && (typeof entry.path !== "string" || entry.path.startsWith("/") || entry.path.includes(".."))) {
+      errors.push(`${where}: \`path\` must be a relative folder inside the repo.`);
+    }
+    if (typeof entry.id === "string") {
+      if (!ID_PATTERN.test(entry.id) || entry.id.length > 50) errors.push(`${where}: \`id\` must be lowercase words joined by hyphens (e.g. \`focus-timer\`), at most 50 characters.`);
+      if (seenIDs.has(entry.id)) errors.push(`${where}: the id \`${entry.id}\` is already taken.`);
+      seenIDs.add(entry.id);
+    }
+    if (typeof entry.repo === "string") {
+      if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(entry.repo)) errors.push(`${where}: \`repo\` must look like \`owner/name\`.`);
+      const source = `${entry.repo.toLowerCase()}/${entry.path ?? ""}`;
+      if (seenSources.has(source)) errors.push(`${where}: this repo${entry.path ? " folder" : ""} is already listed.`);
+      seenSources.add(source);
+    }
+    if (typeof entry.description === "string" && entry.description.length > MAX_DESCRIPTION) {
+      errors.push(`${where}: \`description\` is ${entry.description.length} characters; keep it under ${MAX_DESCRIPTION}.`);
+    }
+  });
+  return errors;
+}
+
+/**
  * The release a mod ships from: the newest published (non-draft, non-prerelease) release.
  * In a repo with several mods, tag releases `<id>-<version>`; the newest such tag wins.
+ * `releases` is GitHub's list, newest first.
  */
+export function choosePublishedRelease(releases, id) {
+  const published = releases.filter((r) => !r.draft && !r.prerelease);
+  return published.find((r) => r.tag_name.startsWith(`${id}-`)) ?? published[0] ?? null;
+}
+
 export async function pickRelease(entry) {
   const releases = (await github(`repos/${entry.repo}/releases?per_page=100`)) ?? [];
-  const published = releases.filter((r) => !r.draft && !r.prerelease);
-  return published.find((r) => r.tag_name.startsWith(`${entry.id}-`)) ?? published[0] ?? null;
+  return choosePublishedRelease(releases, entry.id);
 }
 
 /** Everything the registry needs to know about one entry, read at its release. */

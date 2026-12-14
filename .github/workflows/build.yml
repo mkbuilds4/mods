@@ -36,13 +36,22 @@ jobs:
         with:
           node-version: "22.x"
 
+      # Pinned in .claude-code-version so a new Claude Code release can't change the build on its
+      # own, and so a bump needs no workflow change.
+      - name: Read the pinned Claude Code version
+        run: echo "CLAUDE_CODE_VERSION=$(tr -d '[:space:]' < .claude-code-version)" >> "$GITHUB_ENV"
+
+      # A mod that fails to resolve keeps its previous entry and fails this step. The run carries
+      # on to validate and commit what it could, then fails at the end so GitHub emails about it.
       - name: Build
+        id: build
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/build-marketplace.mjs
 
       - name: Validate
-        run: npx -y @anthropic-ai/claude-code plugin validate .
+        run: npx -y "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin validate .
 
       - name: Commit
         run: |
@@ -51,3 +60,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Rebuild marketplace from community-mods.json"
           git push
+
+      - name: Fail if the build had problems
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::error::The build had problems. The run summary lists mods that failed to resolve; the Build step's log has the rest."
+          exit 1

@@ -1,0 +1,35 @@
+name: CI
+
+# Checks code changes: the registry scripts' tests, the marketplace manifest, and the
+# prayer-times mod's tests. Submission PRs are checked separately by validate.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22.x"
+
+      # Pinned in .claude-code-version so a new Claude Code release can't change CI on its
+      # own, and so a bump needs no workflow change.
+      - name: Read the pinned Claude Code version
+        run: echo "CLAUDE_CODE_VERSION=$(tr -d '[:space:]' < .claude-code-version)" >> "$GITHUB_ENV"
+
+      - name: Script tests
+        run: node --test scripts/*.test.mjs
+
+      - name: Validate marketplace
+        run: npx -y "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin validate .
+
+      - name: prayer-times tests
+        run: npx -y "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" plugin test plugins/prayer-times

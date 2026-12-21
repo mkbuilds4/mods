@@ -1,10 +1,10 @@
 # HANDOFF
 
-## Current state (2026-12-14)
+## Current state (2026-12-21)
 
 - Two mods listed: `prayer-times` (this repo, release `prayer-times-1.1.2`) and `notchnerd` (`7amza-eth/NotchNerd`, `tooling/claude-code-mod`).
 - CI runs on every PR. The nightly build fails, and GitHub emails the repo owner, when a mod stops resolving.
-- Claude Code is pinned to 2.1.346 in `.claude-code-version`, which both workflows read. The weekly dependency routine bumps it.
+- Claude Code is pinned to 2.1.352 in `.claude-code-version`, which both workflows read. The weekly dependency routine bumps it.
 
 ## Releasing prayer-times
 
